@@ -178,6 +178,47 @@ private fun SealApp() {
         }
     }
 
+    if (showAddStudent && session != null) {
+        AlertDialog(
+            onDismissRequest = { showAddStudent = false },
+            title = { Text("إضافة طالب جديد") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(newStudentName, { newStudentName = it }, label = { Text("اسم الطالب بالكامل") }, singleLine = true)
+                    OutlinedTextField(newStudentPhone, { newStudentPhone = it }, label = { Text("رقم الهاتف (اختياري)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+                    Text("المادة")
+                    subjects.forEach { sub ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = newStudentSubject == sub.id, onClick = { newStudentSubject = sub.id; newStudentFee = sub.fee.toString() })
+                            Text(sub.name)
+                        }
+                    }
+                    OutlinedTextField(newStudentFee, { newStudentFee = it }, label = { Text("الاشتراك الشهري") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = newStudentGroup, onCheckedChange = { newStudentGroup = it })
+                        Text("تم ضمه إلى جروب واتساب")
+                    }
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && newStudentName.isNotBlank() && newStudentSubject.isNotBlank() && (newStudentFee.toDoubleOrNull() ?: -1.0) >= 0, onClick = {
+                    scope.launch {
+                        busy = true; error = ""
+                        try {
+                            withContext(Dispatchers.IO) { SealApi.addStudent(session!!, newStudentName.trim(), newStudentPhone.trim(), newStudentSubject, newStudentFee.toDouble(), newStudentGroup) }
+                            showAddStudent = false
+                            session?.let { reload(it) }
+                            info = "تمت إضافة الطالب وربطه بمادتك"
+                        } catch (e: Exception) { error = e.message ?: "تعذرت إضافة الطالب" }
+                        busy = false
+                    }
+                }) { Text("حفظ الطالب") }
+            },
+            dismissButton = { TextButton(onClick = { showAddStudent = false }) { Text("إلغاء") } }
+        )
+    }
+
     if (paymentStudent != null && session != null) {
         val st = paymentStudent!!
         AlertDialog(
