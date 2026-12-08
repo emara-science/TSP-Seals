@@ -272,7 +272,7 @@ private fun SummaryCard(title: String, value: String, modifier: Modifier = Modif
 }
 
 private object SealApi {
-    private fun request(path: String, method: String = "GET", token: String? = null, body: JSONObject? = null): String {
+    private fun request(path: String, method: String = "GET", token: String? = null, body: JSONObject? = null, prefer: String = "return=minimal"): String {
         val conn = (URL(BuildConfig.SUPABASE_URL + path).openConnection() as HttpURLConnection)
         try {
             conn.requestMethod = method
@@ -284,7 +284,7 @@ private object SealApi {
             if (token != null) conn.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
                 conn.doOutput = true
-                conn.setRequestProperty("Prefer", "return=minimal")
+                conn.setRequestProperty("Prefer", prefer)
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             }
             val code = conn.responseCode
@@ -339,6 +339,23 @@ private object SealApi {
             val o = paymentJson.getJSONObject(i); Payment(o.getString("student_id"), o.getString("subject_id"), o.getString("period_month").take(7), o.optDouble("amount", 0.0))
         }
         return Triple(subjectList, studentList, paymentList)
+    }
+
+    fun addStudent(session: SealSession, name: String, phone: String, subjectId: String, fee: Double, whatsappGroup: Boolean) {
+        val studentBody = JSONObject()
+            .put("full_name", name)
+            .put("phone", phone.ifBlank { JSONObject.NULL })
+            .put("monthly_fee", fee)
+            .put("whatsapp_group", whatsappGroup)
+        val created = JSONArray(request("/rest/v1/students?select=id", "POST", session.accessToken, studentBody, "return=representation"))
+        if (created.length() == 0) throw IllegalStateException("لم يرجع الخادم رقم الطالب الجديد")
+        val studentId = created.getJSONObject(0).getString("id")
+        val subjectBody = JSONObject()
+            .put("student_id", studentId)
+            .put("subject_id", subjectId)
+            .put("monthly_fee", fee)
+            .put("status", "active")
+        request("/rest/v1/student_subjects", "POST", session.accessToken, subjectBody)
     }
 
     fun recordPayment(session: SealSession, studentId: String, subjectId: String, month: String, amount: Double, note: String) {
