@@ -66,6 +66,12 @@ private fun SealApp() {
     var paymentStudent by remember { mutableStateOf<Student?>(null) }
     var paymentAmount by remember { mutableStateOf("") }
     var paymentNote by remember { mutableStateOf("") }
+    var showAddStudent by remember { mutableStateOf(false) }
+    var newStudentName by remember { mutableStateOf("") }
+    var newStudentPhone by remember { mutableStateOf("") }
+    var newStudentFee by remember { mutableStateOf("") }
+    var newStudentSubject by remember { mutableStateOf("") }
+    var newStudentGroup by remember { mutableStateOf(false) }
 
     fun reload(s: SealSession) {
         scope.launch {
@@ -118,6 +124,7 @@ private fun SealApp() {
                         Text(if (s.role == "owner") "المالك • صلاحية كاملة" else "معلم • المواد المخصصة لك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     TextButton(onClick = { reload(s) }, enabled = !busy) { Text("تحديث") }
+                    Button(onClick = { newStudentName = ""; newStudentPhone = ""; newStudentGroup = false; newStudentSubject = if (selectedSubject != "all") selectedSubject else subjects.firstOrNull()?.id.orEmpty(); newStudentFee = subjects.find { it.id == newStudentSubject }?.fee?.toString() ?: "0"; showAddStudent = true }, enabled = !busy && subjects.isNotEmpty()) { Text("إضافة طالب") }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     SummaryCard("الطلاب", students.size.toString(), Modifier.weight(1f))
