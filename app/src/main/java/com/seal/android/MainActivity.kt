@@ -79,6 +79,7 @@ private fun SealApp() {
     var payments by remember { mutableStateOf(listOf<Payment>()) }
     var registrations by remember { mutableStateOf(listOf<ScienceRegistration>()) }
     var selectedTab by remember { mutableStateOf("students") }
+    var namesOnlyMode by remember { mutableStateOf(false) }
     var registrationSearch by remember { mutableStateOf("") }
     var selectedSubject by remember { mutableStateOf("all") }
     var month by remember { mutableStateOf(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))) }
@@ -187,7 +188,13 @@ private fun SealApp() {
         } else {
             val s = session!!
             val canViewScienceRegistrations = s.role == "owner" || (s.role == "teacher" && subjects.any { it.name.contains("علوم") })
-            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = if (namesOnlyMode) 8.dp else 16.dp)) {
+                if (namesOnlyMode) {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("قائمة الأسماء", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { namesOnlyMode = false }) { Text("رجوع") }
+                    }
+                } else {
                 Card(
                     Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp),
                     shape = RoundedCornerShape(20.dp),
@@ -206,7 +213,19 @@ private fun SealApp() {
                     NavigationCard("المدفوعات", "سجل التحصيل", selectedTab == "payments", Modifier.weight(1f)) { selectedTab = "payments" }
                     if (canViewScienceRegistrations) NavigationCard("التسجيلات", "${registrations.count { it.status == "pending" }} قيد المراجعة", selectedTab == "registrations", Modifier.weight(1f)) { selectedTab = "registrations" }
                 }
-                if (selectedTab == "registrations" && canViewScienceRegistrations) {
+                }
+                if (namesOnlyMode) {
+                    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), label = { Text("ابحث عن اسم") }, singleLine = true)
+                    val nameResults = students.filter { it.name.contains(search, true) }
+                    Text("${nameResults.size} اسم", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                        items(nameResults, key = { it.id }) { student ->
+                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                Text(student.name, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                } else if (selectedTab == "registrations" && canViewScienceRegistrations) {
                     Box(Modifier.weight(1f)) {
                         ScienceRegistrationPanel(
                             registrations = registrations,
@@ -252,7 +271,10 @@ private fun SealApp() {
                     (search.isBlank() || st.name.contains(search, true) || st.phone.contains(search)) &&
                     (selectedSubject == "all" || st.subjects.containsKey(selectedSubject))
                 }
-                Text("${visible.size} طالب", modifier = Modifier.padding(vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${visible.size} طالب", modifier = Modifier.weight(1f).padding(vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(onClick = { namesOnlyMode = true }) { Text("تكبير الأسماء") }
+                }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(vertical = 6.dp))
                 if (info.isNotBlank()) Text(info, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
