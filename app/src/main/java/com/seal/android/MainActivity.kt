@@ -133,7 +133,7 @@ private fun SealApp() {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("SEAL", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-                Text("إدارة اشتراكات الطلاب", style = MaterialTheme.typography.bodyMedium)
+                Text("إدارة الحسابات والتسجيلات • الإصدار 1.2", style = MaterialTheme.typography.bodyMedium)
             }
             if (session != null) TextButton(onClick = { SessionStore.clear(context); session = null; subjects = emptyList(); students = emptyList(); payments = emptyList(); registrations = emptyList(); selectedTab = "students" }) { Text("خروج") }
         }
@@ -184,11 +184,13 @@ private fun SealApp() {
                     }
                 }
                 if (selectedTab == "registrations" && s.role == "owner") {
-                    ScienceRegistrationPanel(
-                        registrations = registrations,
-                        search = registrationSearch,
-                        onSearchChange = { registrationSearch = it }
-                    )
+                    Box(Modifier.weight(1f)) {
+                        ScienceRegistrationPanel(
+                            registrations = registrations,
+                            search = registrationSearch,
+                            onSearchChange = { registrationSearch = it }
+                        )
+                    }
                 } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     SummaryCard("الطلاب", students.size.toString(), Modifier.weight(1f))
@@ -360,7 +362,7 @@ private fun ScienceRegistrationPanel(
                 Text(if (registrations.isEmpty()) "لا توجد تسجيلات محفوظة حتى الآن." else "لا توجد نتائج مطابقة للبحث.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.secondary)
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                 items(visible, key = { it.id }) { item ->
                     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
