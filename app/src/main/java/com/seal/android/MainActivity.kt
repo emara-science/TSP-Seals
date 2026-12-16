@@ -201,8 +201,8 @@ private fun SealApp() {
                 if (canViewScienceRegistrations) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Card(
-                            Modifier.weight(1f),
                             onClick = { selectedTab = "students" },
+                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = if (selectedTab == "students") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
                         ) {
@@ -212,8 +212,8 @@ private fun SealApp() {
                             }
                         }
                         Card(
-                            Modifier.weight(1f),
                             onClick = { selectedTab = "registrations" },
+                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = if (selectedTab == "registrations") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
                         ) {
