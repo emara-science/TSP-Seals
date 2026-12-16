@@ -53,7 +53,7 @@ private object SessionStore {
     fun clear(context: Context) { prefs(context).edit().clear().apply() }
 }
 private data class DashboardData(val subjects: List<Subject>, val students: List<Student>, val payments: List<Payment>, val registrations: List<ScienceRegistration>)
-private data class Payment(val studentId: String, val subjectId: String, val month: String, val amount: Double)
+private data class Payment(val studentId: String, val subjectId: String, val month: String, val amount: Double, val note: String, val paidAt: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,6 +91,9 @@ private fun SealApp() {
     var paymentStudent by remember { mutableStateOf<Student?>(null) }
     var paymentAmount by remember { mutableStateOf("") }
     var paymentNote by remember { mutableStateOf("") }
+    var paymentSubjectId by remember { mutableStateOf<String?>(null) }
+    var approvalRegistration by remember { mutableStateOf<ScienceRegistration?>(null) }
+    var approvalFee by remember { mutableStateOf("200") }
     var showAddStudent by remember { mutableStateOf(false) }
     var newStudentName by remember { mutableStateOf("") }
     var newStudentPhone by remember { mutableStateOf("") }
@@ -198,7 +201,12 @@ private fun SealApp() {
                         OutlinedButton(onClick = { reload(s) }, enabled = !busy) { Text("تحديث") }
                     }
                 }
-                if (canViewScienceRegistrations) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NavigationCard("الطلاب", "كشف الحسابات", selectedTab == "students", Modifier.weight(1f)) { selectedTab = "students" }
+                    NavigationCard("المدفوعات", "سجل التحصيل", selectedTab == "payments", Modifier.weight(1f)) { selectedTab = "payments" }
+                    if (canViewScienceRegistrations) NavigationCard("التسجيلات", "${registrations.count { it.status == "pending" }} قيد المراجعة", selectedTab == "registrations", Modifier.weight(1f)) { selectedTab = "registrations" }
+                }
+                if (false) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Card(
                             onClick = { selectedTab = "students" },
@@ -229,9 +237,22 @@ private fun SealApp() {
                         ScienceRegistrationPanel(
                             registrations = registrations,
                             search = registrationSearch,
-                            onSearchChange = { registrationSearch = it }
+                            onSearchChange = { registrationSearch = it },
+                            onApprove = { approvalRegistration = it; approvalFee = subjects.firstOrNull { sub -> sub.name.contains("علوم") }?.fee?.takeIf { fee -> fee > 0 }?.toString() ?: "200" },
+                            onReject = { item ->
+                                scope.launch {
+                                    busy = true; error = ""
+                                    try {
+                                        withContext(Dispatchers.IO) { SealApi.rejectScienceRegistration(s, item.id) }
+                                        reload(s); info = "تم رفض طلب ${item.name}"
+                                    } catch (e: Exception) { error = e.message ?: "تعذر رفض الطلب" }
+                                    busy = false
+                                }
+                            }
                         )
                     }
+                } else if (selectedTab == "payments") {
+                    PaymentsPanel(payments, students, subjects, month, { month = it }, search, { search = it })
                 } else {
                 Text("نظرة عامة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
                 val paid = students.count { st -> payments.any { it.studentId == st.id && it.month == month && (selectedSubject == "all" || it.subjectId == selectedSubject) } }
@@ -336,6 +357,38 @@ private fun SealApp() {
         )
     }
 
+    if (approvalRegistration != null && session != null) {
+        val requestItem = approvalRegistration!!
+        AlertDialog(
+            onDismissRequest = { approvalRegistration = null },
+            title = { Text("اعتماد تسجيل الطالب") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(requestItem.name, fontWeight = FontWeight.Bold)
+                    Text("المجموعة ${requestItem.groupNumber} • ${requestItem.phone}")
+                    OutlinedTextField(approvalFee, { approvalFee = it }, label = { Text("الاشتراك الشهري للعلوم") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), singleLine = true)
+                    Text("سيُضاف الطالب إلى كشف العلوم ويُفعّل اشتراكه بعد الاعتماد.")
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && (approvalFee.toDoubleOrNull() ?: 0.0) > 0, onClick = {
+                    scope.launch {
+                        busy = true; error = ""
+                        try {
+                            withContext(Dispatchers.IO) { SealApi.approveScienceRegistration(session!!, requestItem.id, approvalFee.toDouble()) }
+                            approvalRegistration = null
+                            session?.let { reload(it) }
+                            info = "تم قبول الطالب ${requestItem.name} وإضافته لكشف العلوم"
+                        } catch (e: Exception) { error = e.message ?: "تعذر اعتماد الطالب" }
+                        busy = false
+                    }
+                }) { Text("تأكيد القبول") }
+            },
+            dismissButton = { TextButton(onClick = { approvalRegistration = null }) { Text("إلغاء") } }
+        )
+    }
+
     if (paymentStudent != null && session != null) {
         val st = paymentStudent!!
         AlertDialog(
@@ -352,13 +405,14 @@ private fun SealApp() {
             },
             confirmButton = {
                 TextButton(enabled = !busy && paymentAmount.toDoubleOrNull()?.let { it > 0 } == true, onClick = {
-                    val subjectId = if (selectedSubject != "all") selectedSubject else st.subjects.keys.firstOrNull()
+                    val subjectId = paymentSubjectId ?: if (selectedSubject != "all") selectedSubject else st.subjects.keys.firstOrNull()
                     if (subjectId == null) { error = "الطالب غير مرتبط بمادة"; return@TextButton }
                     scope.launch {
                         busy = true; error = ""
                         try {
                             withContext(Dispatchers.IO) { SealApi.recordPayment(session!!, st.id, subjectId, month, paymentAmount.toDouble(), paymentNote) }
                             paymentStudent = null
+                            paymentSubjectId = null
                             session?.let { reload(it) }
                             info = "تم تسجيل الدفعة"
                         } catch (e: Exception) { error = e.message ?: "تعذر تسجيل الدفعة" }
@@ -376,7 +430,9 @@ private fun SealApp() {
 private fun ScienceRegistrationPanel(
     registrations: List<ScienceRegistration>,
     search: String,
-    onSearchChange: (String) -> Unit
+    onSearchChange: (String) -> Unit,
+    onApprove: (ScienceRegistration) -> Unit,
+    onReject: (ScienceRegistration) -> Unit
 ) {
     val active = registrations.filter { it.status != "rejected" }
     val pending = registrations.count { it.status == "pending" }
@@ -416,6 +472,75 @@ private fun ScienceRegistrationPanel(
                             Text("الهاتف: ${item.phone}", style = MaterialTheme.typography.bodyMedium)
                             Text(if (item.groupNumber == 1) "المجموعة الأولى" else "المجموعة الثانية", color = MaterialTheme.colorScheme.secondary, fontWeight = FontWeight.SemiBold)
                             Text("تاريخ التسجيل: ${item.createdAt.take(10)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (item.status == "pending") {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = { onApprove(item) }, modifier = Modifier.weight(1f)) { Text("قبول الطالب") }
+                                    OutlinedButton(onClick = { onReject(item) }, modifier = Modifier.weight(1f)) { Text("رفض") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationCard(title: String, subtitle: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun PaymentsPanel(
+    payments: List<Payment>,
+    students: List<Student>,
+    subjects: List<Subject>,
+    month: String,
+    onMonthChange: (String) -> Unit,
+    search: String,
+    onSearchChange: (String) -> Unit
+) {
+    val visible = payments.filter { payment ->
+        payment.month == month && (search.isBlank() ||
+            students.firstOrNull { it.id == payment.studentId }?.name?.contains(search, true) == true ||
+            payment.note.contains(search, true))
+    }
+    val total = visible.sumOf { it.amount }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("سجل المدفوعات", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SummaryCard("عدد الدفعات", visible.size.toString(), Modifier.weight(1f))
+            SummaryCard("إجمالي المحصل", "${total.toInt()} ج", Modifier.weight(1f))
+        }
+        OutlinedTextField(month, onMonthChange, Modifier.fillMaxWidth(), label = { Text("الشهر (YYYY-MM)") }, singleLine = true)
+        OutlinedTextField(search, onSearchChange, Modifier.fillMaxWidth(), label = { Text("ابحث باسم الطالب أو الملاحظة") }, singleLine = true)
+        Text("${visible.size} دفعة", fontWeight = FontWeight.SemiBold)
+        if (visible.isEmpty()) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Text("لا توجد مدفوعات مطابقة لهذا الشهر.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.secondary)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(visible) { payment ->
+                    val studentName = students.firstOrNull { it.id == payment.studentId }?.name ?: "طالب غير ظاهر"
+                    val subjectName = subjects.firstOrNull { it.id == payment.subjectId }?.name ?: "مادة غير معروفة"
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(studentName, fontWeight = FontWeight.Bold)
+                                Text(subjectName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                                Text("شهر الاشتراك: ${payment.month}", style = MaterialTheme.typography.labelSmall)
+                                if (payment.note.isNotBlank()) Text(payment.note, style = MaterialTheme.typography.bodySmall)
+                                Text(payment.paidAt.replace("T", " ").take(16), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text("${payment.amount.toInt()} ج", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -527,9 +652,9 @@ private object SealApi {
             }
             Student(o.getString("id"), o.optString("full_name"), o.optString("phone"), o.optDouble("monthly_fee", 0.0), mapped)
         }.filter { it.subjects.isNotEmpty() }
-        val paymentJson = JSONArray(request("/rest/v1/payments?select=student_id,subject_id,period_month,amount&order=period_month.desc", token = session.accessToken))
+        val paymentJson = JSONArray(request("/rest/v1/payments?select=student_id,subject_id,period_month,amount,note,paid_at&order=paid_at.desc", token = session.accessToken))
         val paymentList = (0 until paymentJson.length()).map { i ->
-            val o = paymentJson.getJSONObject(i); Payment(o.getString("student_id"), o.getString("subject_id"), o.getString("period_month").take(7), o.optDouble("amount", 0.0))
+            val o = paymentJson.getJSONObject(i); Payment(o.getString("student_id"), o.getString("subject_id"), o.getString("period_month").take(7), o.optDouble("amount", 0.0), o.optString("note"), o.optString("paid_at"))
         }
         return DashboardData(subjectList, studentList, paymentList, registrationList)
     }
