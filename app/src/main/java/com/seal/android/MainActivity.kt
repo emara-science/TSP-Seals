@@ -32,14 +32,16 @@ import java.time.format.DateTimeFormatter
 
 private data class SealSession(val accessToken: String, val refreshToken: String, val userId: String, val role: String, val name: String)
 private data class Subject(val id: String, val name: String, val fee: Double)
-private data class Student(val id: String, val name: String, val phone: String, val fee: Double, val subjects: Map<String, Double>)
+private data class Student(val id: String, val name: String, val phone: String, val fee: Double, val subjects: Map<String, Double>, val groupNumber: Int? = null)
+private data class ScienceRegistration(val id: String, val name: String, val phone: String, val groupNumber: Int, val status: String)
+private data class DashboardData(val subjects: List<Subject>, val students: List<Student>, val payments: List<Payment>, val registrations: List<ScienceRegistration>)
 private data class Payment(val studentId: String, val subjectId: String, val month: String, val amount: Double)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF173D66), secondary = androidx.compose.ui.graphics.Color(0xFF258A78))) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF173D66), onPrimary = androidx.compose.ui.graphics.Color.White, secondary = androidx.compose.ui.graphics.Color(0xFF258A78), background = androidx.compose.ui.graphics.Color(0xFFF3F6FA), surface = androidx.compose.ui.graphics.Color.White, surfaceVariant = androidx.compose.ui.graphics.Color(0xFFEAF0F6), onSurface = androidx.compose.ui.graphics.Color(0xFF172536), onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF526276), error = androidx.compose.ui.graphics.Color(0xFFB42318))) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     SealApp()
                 }
@@ -55,6 +57,9 @@ private fun SealApp() {
     var subjects by remember { mutableStateOf(listOf<Subject>()) }
     var students by remember { mutableStateOf(listOf<Student>()) }
     var payments by remember { mutableStateOf(listOf<Payment>()) }
+    var registrations by remember { mutableStateOf(listOf<ScienceRegistration>()) }
+    var selectedTab by remember { mutableStateOf("students") }
+    var selectedGroup by remember { mutableStateOf(0) }
     var selectedSubject by remember { mutableStateOf("all") }
     var month by remember { mutableStateOf(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))) }
     var username by remember { mutableStateOf("") }
@@ -78,9 +83,10 @@ private fun SealApp() {
             busy = true; error = ""
             try {
                 val data = withContext(Dispatchers.IO) { SealApi.loadDashboard(s) }
-                subjects = data.first
-                students = data.second
-                payments = data.third
+                subjects = data.subjects
+                students = data.students
+                payments = data.payments
+                registrations = data.registrations
                 if (selectedSubject != "all" && subjects.none { it.id == selectedSubject }) selectedSubject = "all"
                 info = "تم تحديث البيانات"
             } catch (e: Exception) { error = e.message ?: "تعذر تحميل البيانات" }
@@ -88,13 +94,13 @@ private fun SealApp() {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("SEAL", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
                 Text("إدارة اشتراكات الطلاب", style = MaterialTheme.typography.bodyMedium)
             }
-            if (session != null) TextButton(onClick = { session = null; subjects = emptyList(); students = emptyList(); payments = emptyList() }) { Text("خروج") }
+            if (session != null) TextButton(onClick = { session = null; subjects = emptyList(); students = emptyList(); payments = emptyList(); registrations = emptyList(); selectedTab = "students" }) { Text("خروج") }
         }
         HorizontalDivider()
         if (session == null) {
@@ -126,11 +132,36 @@ private fun SealApp() {
                     TextButton(onClick = { reload(s) }, enabled = !busy) { Text("تحديث") }
                     Button(onClick = { newStudentName = ""; newStudentPhone = ""; newStudentGroup = false; newStudentSubject = if (selectedSubject != "all") selectedSubject else subjects.firstOrNull()?.id.orEmpty(); newStudentFee = subjects.find { it.id == newStudentSubject }?.fee?.toString() ?: "0"; showAddStudent = true }, enabled = !busy && subjects.isNotEmpty()) { Text("إضافة طالب") }
                 }
+                if (s.role == "owner") {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = selectedTab == "students", onClick = { selectedTab = "students" }, label = { Text("كشف الطلاب") })
+                        FilterChip(selected = selectedTab == "registrations", onClick = { selectedTab = "registrations" }, label = { Text("طلبات تسجيل العلوم (${registrations.count { it.status == "pending" }})") })
+                    }
+                }
+                if (selectedTab == "registrations" && s.role == "owner") {
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                    if (info.isNotBlank()) Text(info, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                    ScienceRegistrationPanel(
+                        registrations = registrations,
+                        busy = busy,
+                        onApprove = { registration ->
+                            val fee = subjects.firstOrNull { it.name.contains("علوم") }?.fee ?: 0.0
+                            if (fee <= 0) error = "حدد رسوم مادة العلوم أولًا من إعدادات المواد."
+                            else scope.launch { busy = true; error = ""; try { withContext(Dispatchers.IO) { SealApi.approveScienceRegistration(s, registration.id, fee) }; info = "تم اعتماد الطالب وربطه بكشف العلوم."; reload(s) } catch (e: Exception) { error = e.message ?: "تعذر اعتماد التسجيل" }; busy = false }
+                        },
+                        onReject = { registration ->
+                            scope.launch { busy = true; error = ""; try { withContext(Dispatchers.IO) { SealApi.rejectScienceRegistration(s, registration.id) }; info = "تم رفض طلب التسجيل."; reload(s) } catch (e: Exception) { error = e.message ?: "تعذر رفض التسجيل" }; busy = false }
+                        }
+                    )
+                } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     SummaryCard("الطلاب", students.size.toString(), Modifier.weight(1f))
                     val paid = students.count { st -> payments.any { it.studentId == st.id && it.month == month && (selectedSubject == "all" || it.subjectId == selectedSubject) } }
                     SummaryCard("دفعوا", paid.toString(), Modifier.weight(1f))
                     SummaryCard("لم يدفعوا", (students.size - paid).coerceAtLeast(0).toString(), Modifier.weight(1f))
+                }
+                if (s.role == "owner") {
+                    Text("الأولى: ${students.count { it.groupNumber == 1 }} طالب  •  الثانية: ${students.count { it.groupNumber == 2 }} طالب", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 6.dp))
                 }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("بحث باسم الطالب أو رقم الهاتف") }, singleLine = true)
@@ -144,9 +175,17 @@ private fun SealApp() {
                         FilterChip(selected = selectedSubject == subject.id, onClick = { selectedSubject = subject.id }, label = { Text(subject.name) })
                     }
                 }
+                if (s.role == "owner") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilterChip(selected = selectedGroup == 0, onClick = { selectedGroup = 0 }, label = { Text("كل المجموعات") })
+                        FilterChip(selected = selectedGroup == 1, onClick = { selectedGroup = 1 }, label = { Text("الأولى") })
+                        FilterChip(selected = selectedGroup == 2, onClick = { selectedGroup = 2 }, label = { Text("الثانية") })
+                    }
+                }
                 val visible = students.filter { st ->
                     (search.isBlank() || st.name.contains(search, true) || st.phone.contains(search)) &&
-                    (selectedSubject == "all" || st.subjects.containsKey(selectedSubject))
+                    (selectedSubject == "all" || st.subjects.containsKey(selectedSubject)) &&
+                    (selectedGroup == 0 || st.groupNumber == selectedGroup)
                 }
                 Text("${visible.size} طالب", modifier = Modifier.padding(vertical = 8.dp), fontWeight = FontWeight.SemiBold)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -157,12 +196,13 @@ private fun SealApp() {
                         val subjectIds = if (selectedSubject == "all") student.subjects.keys else listOf(selectedSubject)
                         val dueSubjects = subjectIds.filter { id -> payments.none { it.studentId == student.id && it.subjectId == id && it.month == month } }
                         val paidSubjects = subjectIds.size - dueSubjects.size
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text(student.name, fontWeight = FontWeight.Bold)
                                         if (student.phone.isNotBlank()) Text(student.phone, style = MaterialTheme.typography.bodySmall)
+                                        if (student.groupNumber != null) Text(if (student.groupNumber == 1) "مجموعة العلوم الأولى" else "مجموعة العلوم الثانية", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                     }
                                     AssistChip(onClick = {}, label = { Text(if (dueSubjects.isEmpty() && subjectIds.isNotEmpty()) "تم الدفع" else if (paidSubjects > 0) "دفع جزئي" else "لم يدفع") })
                                 }
@@ -180,6 +220,7 @@ private fun SealApp() {
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -261,9 +302,50 @@ private fun SealApp() {
     }
 }
 
+
+@Composable
+private fun ScienceRegistrationPanel(
+    registrations: List<ScienceRegistration>,
+    busy: Boolean,
+    onApprove: (ScienceRegistration) -> Unit,
+    onReject: (ScienceRegistration) -> Unit
+) {
+    val pending = registrations.filter { it.status == "pending" }
+    val groupOne = registrations.count { it.groupNumber == 1 }
+    val groupTwo = registrations.count { it.groupNumber == 2 }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            SummaryCard("المجموعة الأولى", "$groupOne / 30", Modifier.weight(1f))
+            SummaryCard("المجموعة الثانية", "$groupTwo / 30", Modifier.weight(1f))
+        }
+        Text("طلبات التسجيل المعلقة: ${pending.size}", fontWeight = FontWeight.Bold)
+        if (pending.isEmpty()) {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+                Text("لا توجد طلبات جديدة حاليًا.", Modifier.padding(20.dp), color = MaterialTheme.colorScheme.secondary)
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                items(pending, key = { it.id }) { item ->
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(item.name, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                            Text(item.phone, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
+                            AssistChip(onClick = {}, label = { Text(if (item.groupNumber == 1) "المجموعة الأولى" else "المجموعة الثانية") })
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                Button(onClick = { onApprove(item) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("اعتماد") }
+                                OutlinedButton(onClick = { onReject(item) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("رفض") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SummaryCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, shape = RoundedCornerShape(12.dp)) {
+    Card(modifier, shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(title, style = MaterialTheme.typography.bodySmall)
@@ -291,10 +373,14 @@ private object SealApi {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) {
-                val message = try { JSONObject(response).optString("message").ifBlank { JSONObject(response).optString("error").ifBlank { response } } } catch (_: Exception) { response }
-                throw IllegalStateException(when (code) {
-                    401 -> "انتهت الجلسة أو بيانات الدخول غير صحيحة. سجل الدخول من جديد."
-                    403 -> "ليست لديك صلاحية لتنفيذ هذه العملية: $message"
+                val parsed = try { JSONObject(response) } catch (_: Exception) { JSONObject() }
+                val pgCode = parsed.optString("code")
+                val message = parsed.optString("message").ifBlank { parsed.optString("error").ifBlank { response } }
+                throw IllegalStateException(when {
+                    code == 401 -> "انتهت الجلسة أو بيانات الدخول غير صحيحة. سجل الخروج ثم الدخول مجددًا."
+                    pgCode == "42501" -> message.ifBlank { "لا تسمح صلاحيات حسابك بهذه العملية." }
+                    pgCode == "23505" -> "يوجد سجل بنفس البيانات بالفعل. راجع رقم الهاتف أو اشتراك الطالب."
+                    code == 403 -> message.ifBlank { "لا تسمح صلاحيات حسابك بهذه العملية." }
                     else -> "خطأ من الخادم ($code): $message"
                 })
             }
@@ -318,11 +404,21 @@ private object SealApi {
         return SealSession(access, refresh, uid, role, name)
     }
 
-    fun loadDashboard(session: SealSession): Triple<List<Subject>, List<Student>, List<Payment>> {
+    fun loadDashboard(session: SealSession): DashboardData {
         val subjectJson = JSONArray(request("/rest/v1/subjects?select=id,name,monthly_fee,is_active&is_active=eq.true&order=name.asc", token = session.accessToken))
         val subjectList = (0 until subjectJson.length()).map { i ->
             val o = subjectJson.getJSONObject(i); Subject(o.getString("id"), o.getString("name"), o.optDouble("monthly_fee", 0.0))
         }
+        val registrationJson = if (session.role == "owner") JSONArray(request("/rest/v1/science_group_registrations?select=id,full_name,phone,group_number,status,linked_student_id&status=in.(pending,approved)&order=created_at.asc", token = session.accessToken)) else JSONArray()
+        val registrationList = (0 until registrationJson.length()).map { i ->
+            val o = registrationJson.getJSONObject(i)
+            ScienceRegistration(o.getString("id"), o.optString("full_name"), o.optString("phone"), o.optInt("group_number"), o.optString("status"))
+        }
+        val groupByStudent = (0 until registrationJson.length()).mapNotNull { i ->
+            val o = registrationJson.getJSONObject(i)
+            val studentId = o.optString("linked_student_id")
+            if (o.optString("status") == "approved" && studentId.isNotBlank() && studentId != "null") studentId to o.optInt("group_number") else null
+        }.toMap()
         val studentJson = JSONArray(request("/rest/v1/students?select=id,full_name,phone,monthly_fee,status,student_subjects(subject_id,monthly_fee,status)&status=neq.archived&order=full_name.asc", token = session.accessToken))
         val studentList = (0 until studentJson.length()).map { i ->
             val o = studentJson.getJSONObject(i)
@@ -332,30 +428,34 @@ private object SealApi {
                 val l = links.getJSONObject(j)
                 if (l.optString("status") == "active") mapped[l.getString("subject_id")] = l.optDouble("monthly_fee", o.optDouble("monthly_fee", 0.0))
             }
-            Student(o.getString("id"), o.optString("full_name"), o.optString("phone"), o.optDouble("monthly_fee", 0.0), mapped)
+            Student(o.getString("id"), o.optString("full_name"), o.optString("phone"), o.optDouble("monthly_fee", 0.0), mapped, groupByStudent[o.getString("id")])
         }.filter { it.subjects.isNotEmpty() }
         val paymentJson = JSONArray(request("/rest/v1/payments?select=student_id,subject_id,period_month,amount&order=period_month.desc", token = session.accessToken))
         val paymentList = (0 until paymentJson.length()).map { i ->
             val o = paymentJson.getJSONObject(i); Payment(o.getString("student_id"), o.getString("subject_id"), o.getString("period_month").take(7), o.optDouble("amount", 0.0))
         }
-        return Triple(subjectList, studentList, paymentList)
+        return DashboardData(subjectList, studentList, paymentList, registrationList)
     }
 
     fun addStudent(session: SealSession, name: String, phone: String, subjectId: String, fee: Double, whatsappGroup: Boolean) {
-        val studentBody = JSONObject()
-            .put("full_name", name)
-            .put("phone", phone.ifBlank { JSONObject.NULL })
-            .put("monthly_fee", fee)
-            .put("whatsapp_group", whatsappGroup)
-        val created = JSONArray(request("/rest/v1/students?select=id", "POST", session.accessToken, studentBody, "return=representation"))
-        if (created.length() == 0) throw IllegalStateException("لم يرجع الخادم رقم الطالب الجديد")
-        val studentId = created.getJSONObject(0).getString("id")
-        val subjectBody = JSONObject()
-            .put("student_id", studentId)
-            .put("subject_id", subjectId)
-            .put("monthly_fee", fee)
-            .put("status", "active")
-        request("/rest/v1/student_subjects", "POST", session.accessToken, subjectBody)
+        val body = JSONObject()
+            .put("p_full_name", name)
+            .put("p_phone", phone)
+            .put("p_subject_id", subjectId)
+            .put("p_monthly_fee", fee)
+            .put("p_whatsapp_group", whatsappGroup)
+            .put("p_notes", "")
+        request("/rest/v1/rpc/staff_create_student", "POST", session.accessToken, body)
+    }
+
+    fun approveScienceRegistration(session: SealSession, registrationId: String, fee: Double) {
+        val body = JSONObject().put("p_registration_id", registrationId).put("p_monthly_fee", fee)
+        request("/rest/v1/rpc/owner_approve_science_group_registration", "POST", session.accessToken, body)
+    }
+
+    fun rejectScienceRegistration(session: SealSession, registrationId: String) {
+        val body = JSONObject().put("p_registration_id", registrationId)
+        request("/rest/v1/rpc/owner_reject_science_group_registration", "POST", session.accessToken, body)
     }
 
     fun recordPayment(session: SealSession, studentId: String, subjectId: String, month: String, amount: Double, note: String) {
