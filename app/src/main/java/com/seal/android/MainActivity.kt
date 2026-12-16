@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF173D66), secondary = androidx.compose.ui.graphics.Color(0xFF258A78))) {
+            MaterialTheme(colorScheme = lightColorScheme(primary = androidx.compose.ui.graphics.Color(0xFF173D66), onPrimary = androidx.compose.ui.graphics.Color.White, secondary = androidx.compose.ui.graphics.Color(0xFF258A78), background = androidx.compose.ui.graphics.Color(0xFFF3F6FA), surface = androidx.compose.ui.graphics.Color.White, surfaceVariant = androidx.compose.ui.graphics.Color(0xFFEAF0F6), onSurface = androidx.compose.ui.graphics.Color(0xFF172536), onSurfaceVariant = androidx.compose.ui.graphics.Color(0xFF526276), error = androidx.compose.ui.graphics.Color(0xFFB42318))) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     SealApp()
                 }
@@ -94,7 +94,7 @@ private fun SealApp() {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("SEAL", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
@@ -196,7 +196,7 @@ private fun SealApp() {
                         val subjectIds = if (selectedSubject == "all") student.subjects.keys else listOf(selectedSubject)
                         val dueSubjects = subjectIds.filter { id -> payments.none { it.studentId == student.id && it.subjectId == id && it.month == month } }
                         val paidSubjects = subjectIds.size - dueSubjects.size
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
@@ -345,7 +345,7 @@ private fun ScienceRegistrationPanel(
 
 @Composable
 private fun SummaryCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, shape = RoundedCornerShape(12.dp)) {
+    Card(modifier, shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(title, style = MaterialTheme.typography.bodySmall)
