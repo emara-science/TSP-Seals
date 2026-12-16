@@ -12,8 +12,8 @@ android {
         applicationId = "com.seal.android"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
         buildConfigField("String", "SUPABASE_URL", "\"https://hftmfcfaikjkepawppvv.supabase.co\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"sb_publishable_kmhzdsmzZjVAG4pAgwj7gg_GovehO0i\"")
     }
