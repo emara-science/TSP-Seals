@@ -36,7 +36,7 @@ import java.time.format.DateTimeFormatter
 
 private data class SealSession(val accessToken: String, val refreshToken: String, val userId: String, val role: String, val name: String)
 private data class Subject(val id: String, val name: String, val fee: Double)
-private data class Student(val id: String, val name: String, val phone: String, val fee: Double, val subjects: Map<String, Double>, val groupNumber: Int? = null)
+private data class Student(val id: String, val name: String, val phone: String, val fee: Double, val subjects: Map<String, Double>)
 private data class ScienceRegistration(val id: String, val name: String, val phone: String, val groupNumber: Int, val status: String, val createdAt: String)
 
 private object SessionStore {
@@ -80,7 +80,6 @@ private fun SealApp() {
     var registrations by remember { mutableStateOf(listOf<ScienceRegistration>()) }
     var selectedTab by remember { mutableStateOf("students") }
     var registrationSearch by remember { mutableStateOf("") }
-    var selectedGroup by remember { mutableStateOf(0) }
     var selectedSubject by remember { mutableStateOf("all") }
     var month by remember { mutableStateOf(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))) }
     var username by remember { mutableStateOf("") }
@@ -197,9 +196,6 @@ private fun SealApp() {
                     SummaryCard("دفعوا", paid.toString(), Modifier.weight(1f))
                     SummaryCard("لم يدفعوا", (students.size - paid).coerceAtLeast(0).toString(), Modifier.weight(1f))
                 }
-                if (s.role == "owner") {
-                    Text("الأولى: ${students.count { it.groupNumber == 1 }} طالب  •  الثانية: ${students.count { it.groupNumber == 2 }} طالب", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 6.dp))
-                }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("بحث باسم الطالب أو رقم الهاتف") }, singleLine = true)
                 Spacer(Modifier.height(8.dp))
@@ -212,17 +208,9 @@ private fun SealApp() {
                         FilterChip(selected = selectedSubject == subject.id, onClick = { selectedSubject = subject.id }, label = { Text(subject.name) })
                     }
                 }
-                if (s.role == "owner") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                        FilterChip(selected = selectedGroup == 0, onClick = { selectedGroup = 0 }, label = { Text("كل المجموعات") })
-                        FilterChip(selected = selectedGroup == 1, onClick = { selectedGroup = 1 }, label = { Text("الأولى") })
-                        FilterChip(selected = selectedGroup == 2, onClick = { selectedGroup = 2 }, label = { Text("الثانية") })
-                    }
-                }
                 val visible = students.filter { st ->
                     (search.isBlank() || st.name.contains(search, true) || st.phone.contains(search)) &&
-                    (selectedSubject == "all" || st.subjects.containsKey(selectedSubject)) &&
-                    (selectedGroup == 0 || st.groupNumber == selectedGroup)
+                    (selectedSubject == "all" || st.subjects.containsKey(selectedSubject))
                 }
                 Text("${visible.size} طالب", modifier = Modifier.padding(vertical = 8.dp), fontWeight = FontWeight.SemiBold)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -239,7 +227,6 @@ private fun SealApp() {
                                     Column(Modifier.weight(1f)) {
                                         Text(student.name, fontWeight = FontWeight.Bold)
                                         if (student.phone.isNotBlank()) Text(student.phone, style = MaterialTheme.typography.bodySmall)
-                                        if (student.groupNumber != null) Text(if (student.groupNumber == 1) "مجموعة العلوم الأولى" else "مجموعة العلوم الثانية", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                     }
                                     AssistChip(onClick = {}, label = { Text(if (dueSubjects.isEmpty() && subjectIds.isNotEmpty()) "تم الدفع" else if (paidSubjects > 0) "دفع جزئي" else "لم يدفع") })
                                 }
@@ -473,16 +460,11 @@ private object SealApi {
         val subjectList = (0 until subjectJson.length()).map { i ->
             val o = subjectJson.getJSONObject(i); Subject(o.getString("id"), o.getString("name"), o.optDouble("monthly_fee", 0.0))
         }
-        val registrationJson = if (session.role == "owner") JSONArray(request("/rest/v1/science_group_registrations?select=id,full_name,phone,group_number,status,linked_student_id,created_at&order=created_at.asc", token = session.accessToken)) else JSONArray()
+        val registrationJson = if (session.role == "owner") JSONArray(request("/rest/v1/science_group_registrations?select=id,full_name,phone,group_number,status,created_at&order=created_at.asc", token = session.accessToken)) else JSONArray()
         val registrationList = (0 until registrationJson.length()).map { i ->
             val o = registrationJson.getJSONObject(i)
             ScienceRegistration(o.getString("id"), o.optString("full_name"), o.optString("phone"), o.optInt("group_number"), o.optString("status"), o.optString("created_at"))
         }
-        val groupByStudent = (0 until registrationJson.length()).mapNotNull { i ->
-            val o = registrationJson.getJSONObject(i)
-            val studentId = o.optString("linked_student_id")
-            if (o.optString("status") == "approved" && studentId.isNotBlank() && studentId != "null") studentId to o.optInt("group_number") else null
-        }.toMap()
         val studentJson = JSONArray(request("/rest/v1/students?select=id,full_name,phone,monthly_fee,status,student_subjects(subject_id,monthly_fee,status)&status=neq.archived&order=full_name.asc", token = session.accessToken))
         val studentList = (0 until studentJson.length()).map { i ->
             val o = studentJson.getJSONObject(i)
@@ -492,7 +474,7 @@ private object SealApi {
                 val l = links.getJSONObject(j)
                 if (l.optString("status") == "active") mapped[l.getString("subject_id")] = l.optDouble("monthly_fee", o.optDouble("monthly_fee", 0.0))
             }
-            Student(o.getString("id"), o.optString("full_name"), o.optString("phone"), o.optDouble("monthly_fee", 0.0), mapped, groupByStudent[o.getString("id")])
+            Student(o.getString("id"), o.optString("full_name"), o.optString("phone"), o.optDouble("monthly_fee", 0.0), mapped)
         }.filter { it.subjects.isNotEmpty() }
         val paymentJson = JSONArray(request("/rest/v1/payments?select=student_id,subject_id,period_month,amount&order=period_month.desc", token = session.accessToken))
         val paymentList = (0 until paymentJson.length()).map { i ->
