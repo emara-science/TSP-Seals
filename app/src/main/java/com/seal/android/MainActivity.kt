@@ -259,7 +259,7 @@ private fun SealApp() {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(visible, key = { it.id }) { student ->
                         val subjectIds = if (selectedSubject == "all") student.subjects.keys else listOf(selectedSubject)
-                        val dueSubjects = subjectIds.filter { id -> payments.none { it.studentId == student.id && it.subjectId == id && it.month == month } }
+                        val dueSubjects = subjectIds.filter { id -> payments.filter { it.studentId == student.id && it.subjectId == id && it.month == month }.sumOf { it.amount } < (student.subjects[id] ?: student.fee) }
                         val paidSubjects = subjectIds.size - dueSubjects.size
                         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
                             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
