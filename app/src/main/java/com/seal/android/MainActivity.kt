@@ -130,14 +130,29 @@ private fun SealApp() {
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("SEAL", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.primary)
-                Text("إدارة الحسابات والتسجيلات • الإصدار 1.2", style = MaterialTheme.typography.bodyMedium)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary),
+            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("SEAL", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onPrimary)
+                    Text("منظومة إدارة الطلاب والحسابات", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.86f))
+                    Text("الإصدار 1.3 • لوحة الإدارة", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.72f))
+                }
+                if (session != null) {
+                    TextButton(onClick = {
+                        SessionStore.clear(context); session = null; subjects = emptyList()
+                        students = emptyList(); payments = emptyList(); registrations = emptyList(); selectedTab = "students"
+                    }) { Text("خروج", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold) }
+                }
             }
-            if (session != null) TextButton(onClick = { SessionStore.clear(context); session = null; subjects = emptyList(); students = emptyList(); payments = emptyList(); registrations = emptyList(); selectedTab = "students" }) { Text("خروج") }
         }
-        HorizontalDivider()
         if (restoringSession) {
             Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 CircularProgressIndicator()
@@ -169,18 +184,43 @@ private fun SealApp() {
         } else {
             val s = session!!
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("أهلًا، ${s.name}", fontWeight = FontWeight.Bold)
-                        Text(if (s.role == "owner") "المالك • صلاحية كاملة" else "معلم • المواد المخصصة لك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                Card(
+                    Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("مرحبًا، ${s.name}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(if (s.role == "owner") "حساب المالك • تحكم كامل" else "حساب المدرس • المواد المخصصة", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                        OutlinedButton(onClick = { reload(s) }, enabled = !busy) { Text("تحديث") }
                     }
-                    TextButton(onClick = { reload(s) }, enabled = !busy) { Text("تحديث") }
-                    if (selectedTab == "students") Button(onClick = { newStudentName = ""; newStudentPhone = ""; newStudentGroup = false; newStudentSubject = if (selectedSubject != "all") selectedSubject else subjects.firstOrNull()?.id.orEmpty(); newStudentFee = subjects.find { it.id == newStudentSubject }?.fee?.toString() ?: "0"; showAddStudent = true }, enabled = !busy && subjects.isNotEmpty()) { Text("إضافة طالب") }
                 }
                 if (s.role == "owner") {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = selectedTab == "students", onClick = { selectedTab = "students" }, label = { Text("كشف الحسابات") })
-                        FilterChip(selected = selectedTab == "registrations", onClick = { selectedTab = "registrations" }, label = { Text("سجل تسجيلات العلوم (${registrations.size})") })
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Card(
+                            Modifier.weight(1f),
+                            onClick = { selectedTab = "students" },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = if (selectedTab == "students") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("كشف الحسابات", color = if (selectedTab == "students") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                Text("الطلاب والمدفوعات", style = MaterialTheme.typography.labelSmall, color = if (selectedTab == "students") MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        Card(
+                            Modifier.weight(1f),
+                            onClick = { selectedTab = "registrations" },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = if (selectedTab == "registrations") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("تسجيلات العلوم", color = if (selectedTab == "registrations") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                                Text("${registrations.size} طلبات واردة", style = MaterialTheme.typography.labelSmall, color = if (selectedTab == "registrations") MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
                 if (selectedTab == "registrations" && s.role == "owner") {
@@ -192,12 +232,14 @@ private fun SealApp() {
                         )
                     }
                 } else {
+                Text("نظرة عامة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
+                val paid = students.count { st -> payments.any { it.studentId == st.id && it.month == month && (selectedSubject == "all" || it.subjectId == selectedSubject) } }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    SummaryCard("الطلاب", students.size.toString(), Modifier.weight(1f))
-                    val paid = students.count { st -> payments.any { it.studentId == st.id && it.month == month && (selectedSubject == "all" || it.subjectId == selectedSubject) } }
-                    SummaryCard("دفعوا", paid.toString(), Modifier.weight(1f))
-                    SummaryCard("لم يدفعوا", (students.size - paid).coerceAtLeast(0).toString(), Modifier.weight(1f))
+                    SummaryCard("إجمالي الطلاب", students.size.toString(), Modifier.weight(1f))
+                    SummaryCard("سددوا", paid.toString(), Modifier.weight(1f))
+                    SummaryCard("متبقي", (students.size - paid).coerceAtLeast(0).toString(), Modifier.weight(1f))
                 }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("بحث باسم الطالب أو رقم الهاتف") }, singleLine = true)
                 Spacer(Modifier.height(8.dp))
@@ -383,10 +425,15 @@ private fun ScienceRegistrationPanel(
 
 @Composable
 private fun SummaryCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-        Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text(title, style = MaterialTheme.typography.bodySmall)
+    Card(
+        modifier,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 16.dp, horizontal = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
