@@ -206,32 +206,6 @@ private fun SealApp() {
                     NavigationCard("المدفوعات", "سجل التحصيل", selectedTab == "payments", Modifier.weight(1f)) { selectedTab = "payments" }
                     if (canViewScienceRegistrations) NavigationCard("التسجيلات", "${registrations.count { it.status == "pending" }} قيد المراجعة", selectedTab == "registrations", Modifier.weight(1f)) { selectedTab = "registrations" }
                 }
-                if (false) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Card(
-                            onClick = { selectedTab = "students" },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = if (selectedTab == "students") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("كشف الحسابات", color = if (selectedTab == "students") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                                Text("الطلاب والمدفوعات", style = MaterialTheme.typography.labelSmall, color = if (selectedTab == "students") MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        Card(
-                            onClick = { selectedTab = "registrations" },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = if (selectedTab == "registrations") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface)
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("تسجيلات العلوم", color = if (selectedTab == "registrations") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
-                                Text("${registrations.size} طلبات واردة", style = MaterialTheme.typography.labelSmall, color = if (selectedTab == "registrations") MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
                 if (selectedTab == "registrations" && canViewScienceRegistrations) {
                     Box(Modifier.weight(1f)) {
                         ScienceRegistrationPanel(
@@ -287,25 +261,38 @@ private fun SealApp() {
                         val subjectIds = if (selectedSubject == "all") student.subjects.keys else listOf(selectedSubject)
                         val dueSubjects = subjectIds.filter { id -> payments.none { it.studentId == student.id && it.subjectId == id && it.month == month } }
                         val paidSubjects = subjectIds.size - dueSubjects.size
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(student.name, fontWeight = FontWeight.Bold)
-                                        if (student.phone.isNotBlank()) Text(student.phone, style = MaterialTheme.typography.bodySmall)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(student.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        if (student.phone.isNotBlank()) Text(student.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    AssistChip(onClick = {}, label = { Text(if (dueSubjects.isEmpty() && subjectIds.isNotEmpty()) "تم الدفع" else if (paidSubjects > 0) "دفع جزئي" else "لم يدفع") })
+                                    AssistChip(onClick = {}, label = { Text(if (dueSubjects.isEmpty() && subjectIds.isNotEmpty()) "مكتمل" else if (paidSubjects > 0) "جزئي" else "مطلوب") })
                                 }
-                                Text("المواد: " + student.subjects.keys.mapNotNull { id -> subjects.find { it.id == id }?.name }.joinToString("، "), style = MaterialTheme.typography.bodySmall)
-                                if (dueSubjects.isNotEmpty()) {
-                                    Button(onClick = {
-                                        val sid = dueSubjects.first()
-                                        paymentStudent = student
-                                        paymentAmount = (student.subjects[sid] ?: student.fee).toString()
-                                        paymentNote = ""
-                                    }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل دفع") }
-                                } else {
-                                    Text("اشتراك هذا الشهر مسجل", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+                                Divider(color = MaterialTheme.colorScheme.surfaceVariant)
+                                subjectIds.forEach { sid ->
+                                    val subject = subjects.firstOrNull { it.id == sid }
+                                    val fee = student.subjects[sid] ?: student.fee
+                                    val paidAmount = payments.filter { it.studentId == student.id && it.subjectId == sid && it.month == month }.sumOf { it.amount }
+                                    val remaining = (fee - paidAmount).coerceAtLeast(0.0)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(subject?.name ?: "المادة", fontWeight = FontWeight.SemiBold)
+                                            Text("الاشتراك: ${fee.toInt()} ج • المدفوع: ${paidAmount.toInt()} ج", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Text(if (remaining <= 0) "مسدد" else "متبقي ${remaining.toInt()} ج",
+                                            color = if (remaining <= 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error,
+                                            fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    if (remaining > 0) {
+                                        OutlinedButton(onClick = {
+                                            paymentStudent = student
+                                            paymentSubjectId = sid
+                                            paymentAmount = remaining.toString()
+                                            paymentNote = ""
+                                        }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل دفعة • ${subject?.name ?: "المادة"}") }
+                                    }
                                 }
                             }
                         }
