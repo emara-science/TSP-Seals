@@ -139,6 +139,8 @@ private fun SealApp() {
                     }
                 }
                 if (selectedTab == "registrations" && s.role == "owner") {
+                    if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                    if (info.isNotBlank()) Text(info, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
                     ScienceRegistrationPanel(
                         registrations = registrations,
                         busy = busy,
@@ -173,10 +175,12 @@ private fun SealApp() {
                         FilterChip(selected = selectedSubject == subject.id, onClick = { selectedSubject = subject.id }, label = { Text(subject.name) })
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    FilterChip(selected = selectedGroup == 0, onClick = { selectedGroup = 0 }, label = { Text("كل المجموعات") })
-                    FilterChip(selected = selectedGroup == 1, onClick = { selectedGroup = 1 }, label = { Text("الأولى") })
-                    FilterChip(selected = selectedGroup == 2, onClick = { selectedGroup = 2 }, label = { Text("الثانية") })
+                if (s.role == "owner") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        FilterChip(selected = selectedGroup == 0, onClick = { selectedGroup = 0 }, label = { Text("كل المجموعات") })
+                        FilterChip(selected = selectedGroup == 1, onClick = { selectedGroup = 1 }, label = { Text("الأولى") })
+                        FilterChip(selected = selectedGroup == 2, onClick = { selectedGroup = 2 }, label = { Text("الثانية") })
+                    }
                 }
                 val visible = students.filter { st ->
                     (search.isBlank() || st.name.contains(search, true) || st.phone.contains(search)) &&
