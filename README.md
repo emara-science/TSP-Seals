@@ -1,16 +1,26 @@
-# SEAL Android
+# SEAL Android — إدارة حسابات الدروس
 
-A fresh native Android application built with Kotlin and Jetpack Compose.
+تطبيق Android أصلي لإدارة الطلاب والاشتراكات والمدفوعات، مرتبط بمشروع Supabase نفسه الذي يستخدمه SEAL X2.
 
-## Build
+## المزايا
+- تسجيل دخول للمالك والمعلمين المعتمدين.
+- كشف الطلاب والاشتراكات والمدفوعات الشهرية.
+- إضافة طالب وربطه بمادة واحدة، عبر عملية قاعدة بيانات ذرية تحترم صلاحيات المالك والمعلم والمواد المسندة إليه.
+- رسائل صلاحيات أوضح تشرح إن كان الحساب غير معتمد أو المادة غير مسندة بدل رسالة عامة مبهمة.
+- مراجعة طلبات التسجيل الإلكتروني لمجموعتي العلوم، واعتمادها أو رفضها من داخل التطبيق.
+- عرض عدد الطلاب في كل مجموعة من أصل 30، وإظهار مجموعة الطالب في الكشف مع إمكانية تصفية الكشف حسب المجموعة.
+- واجهة عربية RTL مع تحسين التباعد والبطاقات والتنقل.
 
-The project is configured to build a debug APK using GitHub Actions. Open the **Actions** tab and download the artifact named `SEAL-Android-debug-apk` after a successful workflow run.
+## قاعدة البيانات
+- Supabase project: `hftmfcfaikjkepawppvv`
+- لا يحتوي التطبيق على مفتاح `service_role`.
+- إضافة الطالب تستخدم RPC باسم `staff_create_student` بصلاحيات `SECURITY INVOKER`، وتتم إضافة سجل الطالب واشتراكه داخل معاملة واحدة.
+- لا يتم تغيير أو حذف سجلات الطلاب أو المدفوعات الموجودة عند تحديث التطبيق.
 
-## Project
+## البناء
+يُبنى APK تجريبي عبر GitHub Actions:
+1. افتح تبويب Actions.
+2. اختر آخر تشغيل ناجح لـ **Build Android APK**.
+3. نزّل artifact باسم `SEAL-Android-debug-apk`.
 
-- Language: Kotlin
-- UI: Jetpack Compose
-- Minimum Android version: Android 7.0 (API 24)
-- Build: Gradle / GitHub Actions
-
-The application is currently a clean starter foundation. Product features and backend integration will be added after the app requirements are defined.
+الحد الأدنى Android 7.0 (API 24)، والبناء باستخدام Kotlin وJetpack Compose.
