@@ -183,6 +183,7 @@ private fun SealApp() {
             }
         } else {
             val s = session!!
+            val canViewScienceRegistrations = s.role == "owner" || (s.role == "teacher" && subjects.any { it.name.contains("علوم") })
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 Card(
                     Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp),
@@ -197,7 +198,7 @@ private fun SealApp() {
                         OutlinedButton(onClick = { reload(s) }, enabled = !busy) { Text("تحديث") }
                     }
                 }
-                if (s.role == "owner") {
+                if (canViewScienceRegistrations) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Card(
                             Modifier.weight(1f),
@@ -223,7 +224,7 @@ private fun SealApp() {
                         }
                     }
                 }
-                if (selectedTab == "registrations" && s.role == "owner") {
+                if (selectedTab == "registrations" && canViewScienceRegistrations) {
                     Box(Modifier.weight(1f)) {
                         ScienceRegistrationPanel(
                             registrations = registrations,
@@ -509,7 +510,8 @@ private object SealApi {
         val subjectList = (0 until subjectJson.length()).map { i ->
             val o = subjectJson.getJSONObject(i); Subject(o.getString("id"), o.getString("name"), o.optDouble("monthly_fee", 0.0))
         }
-        val registrationJson = if (session.role == "owner") JSONArray(request("/rest/v1/science_group_registrations?select=id,full_name,phone,group_number,status,created_at&order=created_at.asc", token = session.accessToken)) else JSONArray()
+        val canViewScienceRegistrations = session.role == "owner" || (session.role == "teacher" && subjectList.any { it.name.contains("علوم") })
+        val registrationJson = if (canViewScienceRegistrations) JSONArray(request("/rest/v1/science_group_registrations?select=id,full_name,phone,group_number,status,created_at&order=created_at.asc", token = session.accessToken)) else JSONArray()
         val registrationList = (0 until registrationJson.length()).map { i ->
             val o = registrationJson.getJSONObject(i)
             ScienceRegistration(o.getString("id"), o.optString("full_name"), o.optString("phone"), o.optInt("group_number"), o.optString("status"), o.optString("created_at"))
