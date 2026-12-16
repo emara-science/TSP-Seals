@@ -191,7 +191,7 @@ private fun SealApp() {
             Column(Modifier.fillMaxSize().padding(horizontal = if (namesOnlyMode) 8.dp else 16.dp)) {
                 if (namesOnlyMode) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("قائمة الأسماء", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text(when (selectedTab) { "registrations" -> "عرض التسجيلات"; "payments" -> "عرض المدفوعات"; else -> "قائمة الأسماء" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                         TextButton(onClick = { namesOnlyMode = false }) { Text("رجوع") }
                     }
                 } else {
@@ -215,17 +215,40 @@ private fun SealApp() {
                 }
                 }
                 if (namesOnlyMode) {
-                    OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), label = { Text("ابحث عن اسم") }, singleLine = true)
-                    val nameResults = students.filter { it.name.contains(search, true) }
-                    Text("${nameResults.size} اسم", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
-                        items(nameResults, key = { it.id }) { student ->
-                            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-                                Text(student.name, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    when (selectedTab) {
+                        "registrations" -> ScienceRegistrationPanel(
+                            registrations = registrations,
+                            search = registrationSearch,
+                            onSearchChange = { registrationSearch = it },
+                            onApprove = { approvalRegistration = it; approvalFee = subjects.firstOrNull { sub -> sub.name.contains("علوم") }?.fee?.takeIf { fee -> fee > 0 }?.toString() ?: "200" },
+                            onReject = { item ->
+                                scope.launch {
+                                    busy = true; error = ""
+                                    try { withContext(Dispatchers.IO) { SealApi.rejectScienceRegistration(s, item.id) }; reload(s); info = "تم رفض طلب ${item.name}" }
+                                    catch (e: Exception) { error = e.message ?: "تعذر رفض الطلب" }
+                                    busy = false
+                                }
+                            }
+                        )
+                        "payments" -> PaymentsPanel(payments, students, subjects, month, { month = it }, search, { search = it })
+                        else -> {
+                            OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth().padding(bottom = 8.dp), label = { Text("ابحث عن اسم") }, singleLine = true)
+                            val nameResults = students.filter { it.name.contains(search, true) }
+                            Text("${nameResults.size} اسم", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp), contentPadding = PaddingValues(bottom = 20.dp)) {
+                                items(nameResults, key = { it.id }) { student ->
+                                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                                        Text(student.name, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 18.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
                             }
                         }
                     }
                 } else if (selectedTab == "registrations" && canViewScienceRegistrations) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("طلبات التسجيل", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { namesOnlyMode = true }) { Text("تكبير العرض") }
+                    }
                     Box(Modifier.weight(1f)) {
                         ScienceRegistrationPanel(
                             registrations = registrations,
@@ -245,6 +268,10 @@ private fun SealApp() {
                         )
                     }
                 } else if (selectedTab == "payments") {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("سجل المدفوعات", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { namesOnlyMode = true }) { Text("تكبير العرض") }
+                    }
                     PaymentsPanel(payments, students, subjects, month, { month = it }, search, { search = it })
                 } else {
                 Text("نظرة عامة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp, bottom = 8.dp))
