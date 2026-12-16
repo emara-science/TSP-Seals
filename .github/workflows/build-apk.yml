@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main", "feature/science-groups-permissions-ui" ]
+    branches: [ "main", "feature/science-groups-permissions-ui", "feature/registrations-section-persistent-login" ]
   workflow_dispatch:
 
 permissions:
@@ -32,6 +32,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SEAL-Android-debug-apk
+          name: SEAL-Android-1.2-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
