@@ -59,6 +59,7 @@ private fun SealApp() {
     var payments by remember { mutableStateOf(listOf<Payment>()) }
     var registrations by remember { mutableStateOf(listOf<ScienceRegistration>()) }
     var selectedTab by remember { mutableStateOf("students") }
+    var selectedGroup by remember { mutableStateOf(0) }
     var selectedSubject by remember { mutableStateOf("all") }
     var month by remember { mutableStateOf(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM"))) }
     var username by remember { mutableStateOf("") }
@@ -157,6 +158,9 @@ private fun SealApp() {
                     SummaryCard("دفعوا", paid.toString(), Modifier.weight(1f))
                     SummaryCard("لم يدفعوا", (students.size - paid).coerceAtLeast(0).toString(), Modifier.weight(1f))
                 }
+                if (s.role == "owner") {
+                    Text("الأولى: ${students.count { it.groupNumber == 1 }} طالب  •  الثانية: ${students.count { it.groupNumber == 2 }} طالب", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary, modifier = Modifier.padding(top = 6.dp))
+                }
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), label = { Text("بحث باسم الطالب أو رقم الهاتف") }, singleLine = true)
                 Spacer(Modifier.height(8.dp))
@@ -169,9 +173,15 @@ private fun SealApp() {
                         FilterChip(selected = selectedSubject == subject.id, onClick = { selectedSubject = subject.id }, label = { Text(subject.name) })
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilterChip(selected = selectedGroup == 0, onClick = { selectedGroup = 0 }, label = { Text("كل المجموعات") })
+                    FilterChip(selected = selectedGroup == 1, onClick = { selectedGroup = 1 }, label = { Text("الأولى") })
+                    FilterChip(selected = selectedGroup == 2, onClick = { selectedGroup = 2 }, label = { Text("الثانية") })
+                }
                 val visible = students.filter { st ->
                     (search.isBlank() || st.name.contains(search, true) || st.phone.contains(search)) &&
-                    (selectedSubject == "all" || st.subjects.containsKey(selectedSubject))
+                    (selectedSubject == "all" || st.subjects.containsKey(selectedSubject)) &&
+                    (selectedGroup == 0 || st.groupNumber == selectedGroup)
                 }
                 Text("${visible.size} طالب", modifier = Modifier.padding(vertical = 8.dp), fontWeight = FontWeight.SemiBold)
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
